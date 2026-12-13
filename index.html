@@ -50,7 +50,7 @@ button.del{background:#933}
 /* Tagging */
 /* Modalità tagging: video grande, clip sotto, colonna pulsanti a destra */
 main{display:grid;gap:10px;padding:10px;height:calc(100vh - 56px);
-  grid-template-columns:1fr 340px;grid-template-rows:1fr 190px;
+  grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr) 190px;
   grid-template-areas:"vid puls" "clip puls"}
 main .vid{grid-area:vid;min-height:0;display:flex;align-items:center;justify-content:center;background:#000}
 main .clip{grid-area:clip;min-height:0;display:flex;flex-direction:column}
@@ -62,14 +62,14 @@ video{width:100%;height:100%;background:#000;object-fit:contain}
 .clipTesta .grow{flex:1}
 .pulsanti .btns button{flex:1 1 140px;padding:9px 8px;text-align:left}
 /* Modalità modifica finestra: layout con gli editor a destra */
-body.inModifica main{grid-template-columns:1fr 420px;grid-template-rows:auto auto 1fr;height:auto;
+body.inModifica main{grid-template-columns:minmax(0,1fr) minmax(300px,420px);grid-template-rows:auto auto 1fr;height:auto;
   grid-template-areas:"vid mod" "puls mod" "clip mod"}
 body.inModifica main .vid{max-height:55vh}
 body.inModifica main .modifica{display:block;grid-area:mod;overflow:auto}
 body.inModifica main .pulsanti .btns button{flex:0 0 auto}
 body.inModifica main .clip{min-height:200px}
 @media (max-width:900px){
-  main, body.inModifica main{grid-template-columns:1fr;grid-template-rows:auto;height:auto;
+  main, body.inModifica main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;height:auto;
     grid-template-areas:"vid" "puls" "clip" "mod"}
   main .vid{max-height:60vh}
 }
@@ -572,14 +572,23 @@ function apriPartita(p, f){
   mostra('work');
   if (cambiata) setSource(false);
 }
+// 1° metodo: streaming tramite service worker (PC). 2° metodo, se il primo fallisce
+// (iPad/iPhone, dove il video non passa dal service worker): link diretto a Drive con il token.
+let metodo = 0;
+function urlVideo(){
+  return metodo === 0 ? `stream/${fileId}?t=${encodeURIComponent(token)}`
+    : `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true&access_token=${encodeURIComponent(token)}`;
+}
 function setSource(keepTime){
   const t = video.currentTime, playing = !video.paused;
-  video.src = `stream/${fileId}?t=${encodeURIComponent(token)}`;
+  if (!keepTime) metodo = navigator.serviceWorker && navigator.serviceWorker.controller ? 0 : 1;
+  video.src = urlVideo();
   if (keepTime) video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (playing) video.play(); }, { once: true });
 }
 video.addEventListener('error', () => {
   if (!fileId) return;
-  $('status').textContent = Date.now() > scadenza ? 'Accesso scaduto: premi "Rinnova accesso"' : 'Errore nel caricare il video';
+  if (metodo === 0 && Date.now() < scadenza) { metodo = 1; setSource(true); return; }
+  $('status').textContent = Date.now() > scadenza ? 'Accesso scaduto: premi "Rinnova accesso"' : 'Errore nel caricare il video (codice ' + (video.error ? video.error.code : '?') + ')';
   $('rinnova').classList.remove('hidden');
 });
 
