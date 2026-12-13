@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Tagger Browser</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}
+header{display:flex;gap:8px;padding:10px;background:#1c1c1c;flex-wrap:wrap;align-items:center}
+input,textarea,button{font:inherit}
+input[type=text]{flex:1;min-width:300px;padding:6px}
+button{padding:6px 12px;cursor:pointer;border:0;border-radius:4px;background:#2d6cdf;color:#fff}
+button.sec{background:#444}
+main{display:grid;grid-template-columns:1fr 380px;gap:10px;padding:10px}
+video{width:100%;background:#000;max-height:65vh}
+.durata{display:flex;gap:14px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.durata input{width:60px;padding:4px;background:#222;color:#eee;border:1px solid #444}
+.cat{margin-top:6px}
+.cat h4{margin:6px 0 4px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+#list{max-height:40vh;overflow:auto;margin-top:8px}
+.row{display:flex;gap:6px;align-items:center;padding:4px;border-bottom:1px solid #333;cursor:pointer}
+.row:hover{background:#222}
+.t{font-family:monospace;color:#8cf;white-space:nowrap;font-size:.9em}
+.row .l{flex:1}
+.row .c{font-size:.8em;padding:1px 5px;border-radius:3px;color:#fff}
+.row button{padding:2px 7px}
+.row .del{background:#933}
+.row .len{background:#444}
+#status{font-size:.9em;color:#aaa}
+textarea{width:100%;height:90px;background:#222;color:#eee}
+.help{font-size:.85em;color:#aaa}
+aside h4{margin:12px 0 4px}
+</style>
+</head>
+<body>
+<header>
+  <button id="login">Accedi con Google</button>
+  <input type="text" id="link" placeholder="Incolla qui il link di Drive della partita">
+  <button id="load">Carica partita</button>
+  <span id="status">Non connesso</span>
+</header>
+<main>
+  <section>
+    <video id="video" controls preload="metadata"></video>
+    <div class="durata">
+      <b>Lunghezza tag:</b>
+      <label>secondi prima <input type="number" id="prima" min="0" step="1"></label>
+      <label>secondi dopo <input type="number" id="dopo" min="0" step="1"></label>
+    </div>
+    <div id="cats"></div>
+    <p class="help">Tasti: Attacco 1-0 · Difesa Q-P · Giocatori A-L · Spazio = play/pausa · ← → = 5 secondi · Shift + ← → = 1 secondo · ⏱ su un tag = cambia inizio e fine · Doppio clic su un tag = nota</p>
+  </section>
+  <aside>
+    <h3 id="title">Nessuna partita</h3>
+    <button id="csv">Esporta CSV</button>
+    <button id="json" class="sec">Esporta JSON</button>
+    <button id="clear" class="sec">Svuota</button>
+    <div id="list"></div>
+    <div id="editors"></div>
+  </aside>
+</main>
+<script>
+const CLIENT_ID = '656442493955-mt5eu5c9enuigq2n900746lsupl8thd2.apps.googleusercontent.com';
+const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+const CATS = [
+  { id: 'attacco', nome: 'Attacco', colore: '#e07b00', tasti: '1234567890',
+    def: ['Pick and roll', 'Tiro', 'Contropiede', 'Palla persa', 'Rimbalzo offensivo', 'Fallo subito'] },
+  { id: 'difesa', nome: 'Difesa', colore: '#2d9c5a', tasti: 'qwertyuiop',
+    def: ['Uomo', 'Zona', 'Pressing', 'Recupero', 'Rimbalzo difensivo', 'Fallo fatto'] },
+  { id: 'giocatori', nome: 'Giocatori', colore: '#7b4fd6', tasti: 'asdfghjkl',
+    def: ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4', 'Giocatore 5'] }
+];
+
+let token = null, tokenClient = null, fileId = null, fileName = '', tags = [];
+const $ = id => document.getElementById(id);
+const video = $('video');
+function store(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+function load(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
+
+// Service worker: fa passare lo streaming da Drive aggiungendo il token
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    if (!navigator.serviceWorker.controller && !sessionStorage.getItem('swr')) {
+      sessionStorage.setItem('swr', '1'); location.reload();
+    }
+  });
+}
+
+// Accesso Google
+function initClient(){
+  if (tokenClient) return;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID, scope: SCOPE,
+    callback: r => {
+      if (r.error) { $('status').textContent = 'Errore accesso: ' + r.error; return; }
+      token = r.access_token; $('status').textContent = 'Connesso';
+      if (fileId) setSource(true);
+    }
+  });
+}
+$('login').onclick = () => { initClient(); tokenClient.requestAccessToken(); };
+
+// Lunghezza del tag
+$('prima').value = load('prima', 5);
+$('dopo').value = load('dopo', 5);
+$('prima').oninput = () => store('prima', Math.max(0, +$('prima').value || 0));
+$('dopo').oninput = () => store('dopo', Math.max(0, +$('dopo').value || 0));
+
+// Categorie: pulsanti ed elenchi modificabili
+const names = {};
+CATS.forEach(c => {
+  const box = document.createElement('div'); box.className = 'cat';
+  box.innerHTML = `<h4 style="color:${c.colore}">${c.nome}</h4><div class="btns" id="btn_${c.id}"></div>`;
+  $('cats').appendChild(box);
+  const ed = document.createElement('div');
+  ed.innerHTML = `<h4 style="color:${c.colore}">${c.nome} (un tag per riga)</h4><textarea id="ta_${c.id}"></textarea>`;
+  $('editors').appendChild(ed);
+  names[c.id] = load('tag_' + c.id, c.def);
+  const ta = $('ta_' + c.id);
+  ta.value = names[c.id].join('\n');
+  ta.addEventListener('input', () => {
+    names[c.id] = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
+    store('tag_' + c.id, names[c.id]); drawButtons();
+  });
+});
+function drawButtons(){
+  CATS.forEach(c => {
+    const box = $('btn_' + c.id); box.innerHTML = '';
+    names[c.id].forEach((n, i) => {
+      const b = document.createElement('button');
+      b.style.background = c.colore;
+      b.textContent = (c.tasti[i] ? c.tasti[i].toUpperCase() + ' · ' : '') + n;
+      b.onclick = () => { addTag(c, n); b.blur(); };
+      box.appendChild(b);
+    });
+  });
+}
+drawButtons();
+
+// Caricamento partita da Drive
+function parseId(s){
+  const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/) || s.match(/^([\w-]{20,})$/);
+  return m ? m[1] : null;
+}
+$('load').onclick = async () => {
+  if (!token) return alert('Prima premi "Accedi con Google".');
+  const id = parseId($('link').value.trim());
+  if (!id) return alert('Link di Drive non riconosciuto.');
+  try {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name&supportsAllDrives=true`,
+      { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error(r.status);
+    fileName = (await r.json()).name;
+  } catch(e) { return alert('Non riesco a leggere il file (errore ' + e.message + '). Controlla che questo account veda la partita su Drive.'); }
+  fileId = id;
+  $('title').textContent = fileName;
+  // compatibile coi tag salvati con la versione precedente
+  tags = load('tags_' + fileId, []).map(t => t.inizio !== undefined ? t :
+    { inizio: t.secondi, fine: t.secondi, momento: t.secondi, categoria: '', tag: t.tag, nota: t.nota || '' });
+  drawList();
+  setSource(false);
+};
+function setSource(keepTime){
+  const t = video.currentTime, playing = !video.paused;
+  video.src = `/stream/${fileId}?t=${encodeURIComponent(token)}`;
+  if (keepTime) video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (playing) video.play(); }, { once: true });
+}
+video.addEventListener('error', () => {
+  if (fileId) $('status').textContent = 'Errore video: se è passata più di un\'ora, premi di nuovo "Accedi con Google"';
+});
+
+// Tag
+const r1 = x => Math.round(x * 10) / 10;
+function fmt(s){
+  s = Math.floor(s);
+  return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(v => String(v).padStart(2, '0')).join(':');
+}
+function parseT(s){
+  const p = s.trim().split(':').map(Number);
+  if (!p.length || p.some(isNaN)) return null;
+  return p.reduce((a, v) => a * 60 + v, 0);
+}
+function save(){ store('tags_' + fileId, tags); }
+function colore(nome){ const c = CATS.find(c => c.nome === nome); return c ? c.colore : '#555'; }
+function addTag(c, n){
+  if (!fileId) return;
+  const t = video.currentTime;
+  const p = Math.max(0, +$('prima').value || 0), d = Math.max(0, +$('dopo').value || 0);
+  tags.push({ inizio: r1(Math.max(0, t - p)), fine: r1(Math.min(video.duration || Infinity, t + d)),
+    momento: r1(t), categoria: c.nome, tag: n, nota: '' });
+  tags.sort((a, b) => a.inizio - b.inizio); save(); drawList();
+}
+function drawList(){
+  $('list').innerHTML = '';
+  tags.forEach((t, i) => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = '<span class="t"></span><span class="c"></span><span class="l"></span><button class="len" title="Cambia inizio e fine">⏱</button><button class="del">✕</button>';
+    r.querySelector('.t').textContent = fmt(t.inizio) + '–' + fmt(t.fine);
+    const c = r.querySelector('.c'); c.textContent = t.categoria || '—'; c.style.background = colore(t.categoria);
+    r.querySelector('.l').textContent = t.tag + (t.nota ? ' — ' + t.nota : '');
+    r.onclick = () => { video.currentTime = t.inizio; };
+    r.ondblclick = () => { const n = prompt('Nota', t.nota); if (n !== null) { t.nota = n; save(); drawList(); } };
+    r.querySelector('.len').onclick = e => {
+      e.stopPropagation();
+      const s = prompt('Inizio - fine (es. 00:12:03 - 00:12:15)', fmt(t.inizio) + ' - ' + fmt(t.fine));
+      if (s === null) return;
+      const parts = s.split('-'); const a = parseT(parts[0] || ''), b = parseT(parts[1] || '');
+      if (a === null || b === null || b < a) return alert('Formato non valido: scrivi inizio - fine, es. 00:12:03 - 00:12:15');
+      t.inizio = a; t.fine = b; tags.sort((x, y) => x.inizio - y.inizio); save(); drawList();
+    };
+    r.querySelector('.del').onclick = e => { e.stopPropagation(); tags.splice(i, 1); save(); drawList(); };
+    $('list').appendChild(r);
+  });
+}
+
+// Tastiera
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.code === 'Space') { e.preventDefault(); video.paused ? video.play() : video.pause(); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime += e.shiftKey ? 1 : 5; return; }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); video.currentTime -= e.shiftKey ? 1 : 5; return; }
+  const k = e.key.toLowerCase();
+  if (k.length !== 1) return;
+  for (const c of CATS) {
+    const i = c.tasti.indexOf(k);
+    if (i >= 0 && names[c.id][i]) { e.preventDefault(); addTag(c, names[c.id][i]); return; }
+  }
+});
+
+// Esportazione
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+}
+const base = () => (fileName || 'partita').replace(/\.[^.]+$/, '').replace(/[^\w\- ]/g, '_');
+$('csv').onclick = () => {
+  const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+  const lines = ['inizio_sec;fine_sec;durata_sec;inizio;fine;categoria;tag;nota;partita',
+    ...tags.map(t => [t.inizio, t.fine, r1(t.fine - t.inizio), fmt(t.inizio), fmt(t.fine),
+      q(t.categoria), q(t.tag), q(t.nota), q(fileName)].join(';'))];
+  download(base() + '_tag.csv', '﻿' + lines.join('\r\n'), 'text/csv');
+};
+$('json').onclick = () => download(base() + '_tag.json',
+  JSON.stringify({ partita: fileName, driveId: fileId, tag: tags }, null, 2), 'application/json');
+$('clear').onclick = () => { if (fileId && confirm('Cancellare tutti i tag di questa partita?')) { tags = []; save(); drawList(); } };
+</script>
+</body>
+</html>
