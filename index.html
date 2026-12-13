@@ -66,6 +66,15 @@ video{width:100%;background:#000;max-height:65vh}
 .row .len{background:#444}
 textarea{width:100%;height:90px;background:var(--pan2);color:var(--tx)}
 .help{font-size:.85em;color:var(--mut)}
+.help code{background:var(--pan2);padding:0 3px;border-radius:3px}
+.ed{border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:10px}
+.ed .riga{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.ed .riga input[type=text]{flex:1;min-width:120px;padding:4px}
+.ed input[type=number]{width:52px;padding:3px;background:var(--pan2);color:var(--tx);border:1px solid #444}
+.ed input[type=color]{width:34px;height:28px;padding:0;border:0;background:none}
+.ed button{padding:3px 8px}
+.ed textarea{height:110px}
+.cat .sec2{font-weight:normal;font-size:.8em;color:var(--mut)}
 aside h4{margin:12px 0 4px}
 aside .az{display:flex;gap:6px;flex-wrap:wrap}
 #status{font-size:.9em;color:var(--mut)}
@@ -116,13 +125,8 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
 <main id="vWork" class="hidden">
   <section>
     <video id="video" controls preload="metadata"></video>
-    <div class="durata">
-      <b>Lunghezza tag:</b>
-      <label>secondi prima <input type="number" id="prima" min="0" step="1"></label>
-      <label>secondi dopo <input type="number" id="dopo" min="0" step="1"></label>
-    </div>
     <div id="cats"></div>
-    <p class="help">Tasti: Attacco 1-0 · Difesa Q-P · Giocatori A-L · Spazio = play/pausa · ← → = 5 secondi · Shift + ← → = 1 secondo · ⏱ su un tag = cambia inizio e fine · Doppio clic su un tag = nota</p>
+    <p class="help">Il tasto è scritto su ogni pulsante · Spazio = play/pausa · ← → = 5 secondi · Shift + ← → = 1 secondo · ⏱ su un tag = cambia inizio e fine · Doppio clic su un tag = nota</p>
   </section>
   <aside>
     <h3 id="title"></h3>
@@ -134,7 +138,14 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
       <input type="file" id="fileJson" accept=".json" class="hidden">
     </div>
     <div id="list"></div>
-    <p class="help">I nomi dei tag valgono per tutto il progetto: ogni avversario ha i suoi giocatori.</p>
+    <h3 style="margin-top:22px">Finestra di tagging</h3>
+    <div class="az">
+      <button id="impFin" class="sec">Importa finestra</button>
+      <button id="espFin" class="sec">Esporta finestra</button>
+      <button id="nuovaCat" class="sec">+ Categoria</button>
+      <input type="file" id="fileFin" accept=".json" class="hidden">
+    </div>
+    <p class="help">La finestra vale per tutto il progetto. Un pulsante per riga; per scegliere il tasto scrivi <code>Nome = tasto</code> (es. <code>Tiro = 2</code>). I secondi prima e dopo valgono per tutta la categoria.</p>
     <div id="editors"></div>
   </aside>
 </main>
@@ -142,14 +153,17 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
 <script>
 const CLIENT_ID = '176229086793-1b1noftpjem6iggpc47hg1rs4a0sqv28.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
-const CATS = [
-  { id: 'attacco', nome: 'Attacco', colore: '#e07b00', tasti: '1234567890',
-    def: ['Pick and roll', 'Tiro', 'Contropiede', 'Palla persa', 'Rimbalzo offensivo', 'Fallo subito'] },
-  { id: 'difesa', nome: 'Difesa', colore: '#2d9c5a', tasti: 'qwertyuiop',
-    def: ['Uomo', 'Zona', 'Pressing', 'Recupero', 'Rimbalzo difensivo', 'Fallo fatto'] },
-  { id: 'giocatori', nome: 'Giocatori', colore: '#7b4fd6', tasti: 'asdfghjkl',
-    def: ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4', 'Giocatore 5'] }
-];
+// Finestra di tagging predefinita (stesso formato del file da importare)
+const FINESTRA_BASE = { formato: 'tagger-finestra', versione: 1, nome: 'Base', categorie: [
+  { nome: 'Attacco', colore: '#e07b00', secondiPrima: 5, secondiDopo: 5,
+    pulsanti: ['Pick and roll', 'Tiro', 'Contropiede', 'Palla persa', 'Rimbalzo offensivo', 'Fallo subito'] },
+  { nome: 'Difesa', colore: '#2d9c5a', secondiPrima: 5, secondiDopo: 5,
+    pulsanti: ['Uomo', 'Zona', 'Pressing', 'Recupero', 'Rimbalzo difensivo', 'Fallo fatto'] },
+  { nome: 'Giocatori', colore: '#7b4fd6', secondiPrima: 5, secondiDopo: 5,
+    pulsanti: ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4', 'Giocatore 5'] }
+] };
+const FILE_TASTI = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const COLORI = ['#e07b00', '#2d9c5a', '#7b4fd6', '#c0392b', '#1f8ab5', '#b5a21f', '#d6458e', '#6d6d6d'];
 
 const $ = id => document.getElementById(id);
 const video = $('video');
@@ -161,7 +175,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 let token = null, scadenza = 0, tokenClient = null;
 let progetti = load('tb_progetti', []);           // [{id, nome, partite:[{fileId, nome}]}]
-let prog = null, fileId = null, fileName = '', tags = [], names = {};
+let prog = null, fileId = null, fileName = '', tags = [], fin = null;
 
 /* ---------- Service worker: fa passare lo streaming da Drive aggiungendo il token ---------- */
 if ('serviceWorker' in navigator) {
@@ -243,7 +257,8 @@ $('creaProg').onclick = () => {
   if (!nome) return $('nomeProg').focus();
   const p = { id: uid(), nome, partite: [] };
   // i nomi dei tag partono da quelli dell'ultimo progetto usato
-  CATS.forEach(c => store('tb_nomi_' + p.id + '_' + c.id, load('tb_nomi_ultimi_' + c.id, c.def)));
+  // la finestra parte da quella dell'ultimo progetto usato
+  store('tb_finestra_' + p.id, normalizza(load('tb_finestra_ultima', FINESTRA_BASE)));
   progetti.push(p); salvaProgetti(); aperto = p.id; store('tb_aperto', aperto);
   $('nomeProg').value = ''; disegnaProgetti();
 };
@@ -265,7 +280,7 @@ function disegnaProgetti(){
       e.stopPropagation();
       if (!confirm('Eliminare il progetto "' + p.nome + '" con tutti i suoi tag?')) return;
       p.partite.forEach(f => { try { localStorage.removeItem('tb_tag_' + p.id + '_' + f.fileId); } catch(e){} });
-      CATS.forEach(c => { try { localStorage.removeItem('tb_nomi_' + p.id + '_' + c.id); } catch(e){} });
+      try { localStorage.removeItem('tb_finestra_' + p.id); } catch(e){}
       progetti = progetti.filter(x => x !== p); salvaProgetti(); disegnaProgetti();
     };
     if (open) {
@@ -344,7 +359,7 @@ async function cercaDrive(p, testo, box){
 $('backup').onclick = () => {
   const dati = { versione: 1, progetti: progetti.map(p => ({
     ...p,
-    nomi: Object.fromEntries(CATS.map(c => [c.id, load('tb_nomi_' + p.id + '_' + c.id, c.def)])),
+    finestra: finestraDi(p.id),
     tag: Object.fromEntries(p.partite.map(f => [f.fileId, load('tb_tag_' + p.id + '_' + f.fileId, [])]))
   })) };
   download('tagger_backup_' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dati, null, 2), 'application/json');
@@ -359,7 +374,7 @@ $('fileBackup').onchange = async e => {
     dati.progetti.forEach(p => {
       const esiste = progetti.find(x => x.id === p.id);
       if (esiste && !confirm('Il progetto "' + p.nome + '" esiste già. Sovrascriverlo?')) return;
-      Object.entries(p.nomi || {}).forEach(([c, v]) => store('tb_nomi_' + p.id + '_' + c, v));
+      if (p.finestra) store('tb_finestra_' + p.id, normalizza(p.finestra));
       Object.entries(p.tag || {}).forEach(([fid, v]) => store('tb_tag_' + p.id + '_' + fid, v));
       const pulito = { id: p.id, nome: p.nome, partite: p.partite || [] };
       if (esiste) Object.assign(esiste, pulito); else progetti.push(pulito);
@@ -370,37 +385,133 @@ $('fileBackup').onchange = async e => {
 };
 
 /* ---------- Tagging ---------- */
-$('prima').value = load('prima', 5);
-$('dopo').value = load('dopo', 5);
-$('prima').oninput = () => store('prima', Math.max(0, +$('prima').value || 0));
-$('dopo').oninput = () => store('dopo', Math.max(0, +$('dopo').value || 0));
-
-CATS.forEach(c => {
-  const box = document.createElement('div'); box.className = 'cat';
-  box.innerHTML = `<h4 style="color:${c.colore}">${c.nome}</h4><div class="btns" id="btn_${c.id}"></div>`;
-  $('cats').appendChild(box);
-  const ed = document.createElement('div');
-  ed.innerHTML = `<h4 style="color:${c.colore}">${c.nome} (un tag per riga)</h4><textarea id="ta_${c.id}"></textarea>`;
-  $('editors').appendChild(ed);
-  $('ta_' + c.id).addEventListener('input', () => {
-    names[c.id] = $('ta_' + c.id).value.split('\n').map(s => s.trim()).filter(Boolean);
-    store('tb_nomi_' + prog.id + '_' + c.id, names[c.id]);
-    store('tb_nomi_ultimi_' + c.id, names[c.id]);
-    drawButtons();
+/* Finestra di tagging: lettura e controllo del formato (accetta anche nomi di campo in inglese) */
+const num = (v, d) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) && n >= 0 ? n : d; };
+function normalizza(f){
+  if (Array.isArray(f)) f = { categorie: f };
+  const cats = f && (f.categorie || f.categories);
+  if (!Array.isArray(cats) || !cats.length) throw new Error('nessuna categoria');
+  const usati = new Set();
+  const out = { formato: 'tagger-finestra', versione: 1, nome: String(f.nome || f.name || ''), categorie: [] };
+  cats.forEach((c, ci) => {
+    const pul = c.pulsanti || c.buttons || c.tags || [];
+    const cat = {
+      nome: String(c.nome || c.name || ('Categoria ' + (ci + 1))).trim(),
+      colore: /^#[0-9a-f]{6}$/i.test(c.colore || c.color || '') ? (c.colore || c.color) : COLORI[ci % COLORI.length],
+      secondiPrima: num(c.secondiPrima ?? c.prima ?? c.pre, 5),
+      secondiDopo: num(c.secondiDopo ?? c.dopo ?? c.post, 5),
+      pulsanti: []
+    };
+    pul.forEach(b => {
+      if (typeof b === 'string') b = { nome: b };
+      const nome = String(b.nome || b.name || '').trim();
+      if (!nome) return;
+      const p = { nome };
+      let k = String(b.tasto || b.key || b.hotkey || '').toLowerCase();
+      if (k.length === 1 && k !== ' ' && !usati.has(k)) { p.tasto = k; usati.add(k); }
+      const bp = b.secondiPrima ?? b.prima ?? b.pre, bd = b.secondiDopo ?? b.dopo ?? b.post;
+      if (bp !== undefined && bp !== '') p.secondiPrima = num(bp, cat.secondiPrima);
+      if (bd !== undefined && bd !== '') p.secondiDopo = num(bd, cat.secondiDopo);
+      cat.pulsanti.push(p);
+    });
+    out.categorie.push(cat);
   });
-});
-function drawButtons(){
-  CATS.forEach(c => {
-    const box = $('btn_' + c.id); box.innerHTML = '';
-    names[c.id].forEach((n, i) => {
+  // tasti mancanti: prima la riga della tastiera della categoria, poi qualsiasi tasto libero
+  const tutti = FILE_TASTI.join('');
+  out.categorie.forEach((c, ci) => c.pulsanti.forEach(p => {
+    if (p.tasto) return;
+    const k = [...(FILE_TASTI[ci] || '') + tutti].find(x => !usati.has(x));
+    if (k) { p.tasto = k; usati.add(k); }
+  }));
+  return out;
+}
+function finestraDi(pid){
+  const f = load('tb_finestra_' + pid, null);
+  if (f) { try { return normalizza(f); } catch(e){} }
+  // progetti creati con la versione precedente (nomi dei tag separati per categoria)
+  const vecchi = ['attacco', 'difesa', 'giocatori'].map(id => load('tb_nomi_' + pid + '_' + id, null));
+  if (vecchi.some(Boolean)) return normalizza({ categorie: FINESTRA_BASE.categorie.map((c, i) => ({ ...c, pulsanti: vecchi[i] || c.pulsanti })) });
+  return normalizza(FINESTRA_BASE);
+}
+function salvaFinestra(){
+  store('tb_finestra_' + prog.id, fin);
+  store('tb_finestra_ultima', fin);
+  disegnaPulsanti();
+}
+
+function disegnaPulsanti(){
+  $('cats').innerHTML = '';
+  fin.categorie.forEach(c => {
+    const box = document.createElement('div'); box.className = 'cat';
+    box.innerHTML = `<h4></h4><div class="btns"></div>`;
+    const h = box.querySelector('h4'); h.style.color = c.colore;
+    h.textContent = c.nome + ' ';
+    h.insertAdjacentHTML('beforeend', `<span class="sec2">−${c.secondiPrima}s / +${c.secondiDopo}s</span>`);
+    c.pulsanti.forEach(p => {
       const b = document.createElement('button');
       b.style.background = c.colore;
-      b.textContent = (c.tasti[i] ? c.tasti[i].toUpperCase() + ' · ' : '') + n;
-      b.onclick = () => { addTag(c, n); b.blur(); };
-      box.appendChild(b);
+      b.textContent = (p.tasto ? p.tasto.toUpperCase() + ' · ' : '') + p.nome;
+      if (p.secondiPrima !== undefined || p.secondiDopo !== undefined)
+        b.title = '−' + (p.secondiPrima ?? c.secondiPrima) + 's / +' + (p.secondiDopo ?? c.secondiDopo) + 's';
+      b.onclick = () => { addTag(c, p); b.blur(); };
+      box.querySelector('.btns').appendChild(b);
     });
+    $('cats').appendChild(box);
   });
 }
+function disegnaEditor(){
+  $('editors').innerHTML = '';
+  fin.categorie.forEach((c, ci) => {
+    const ed = document.createElement('div'); ed.className = 'ed';
+    ed.innerHTML = `<div class="riga"><input type="color" class="col"><input type="text" class="nome">
+        <button class="del">✕</button></div>
+      <div class="riga">secondi prima <input type="number" class="pre" min="0" step="1"> dopo <input type="number" class="post" min="0" step="1"></div>
+      <textarea class="lista"></textarea>`;
+    const q = s => ed.querySelector(s);
+    q('.col').value = c.colore; q('.nome').value = c.nome;
+    q('.pre').value = c.secondiPrima; q('.post').value = c.secondiDopo;
+    q('.lista').value = c.pulsanti.map(p => p.nome + (p.tasto ? ' = ' + p.tasto : '')).join('\n');
+    q('.col').oninput = () => { c.colore = q('.col').value; salvaFinestra(); drawList(); };
+    q('.nome').oninput = () => { c.nome = q('.nome').value.trim() || ('Categoria ' + (ci + 1)); salvaFinestra(); };
+    q('.pre').oninput = () => { c.secondiPrima = num(q('.pre').value, 0); salvaFinestra(); };
+    q('.post').oninput = () => { c.secondiDopo = num(q('.post').value, 0); salvaFinestra(); };
+    q('.lista').oninput = () => {
+      const prima = Object.fromEntries(c.pulsanti.map(p => [p.nome, p]));
+      c.pulsanti = q('.lista').value.split('\n').map(r => {
+        const m = r.match(/^(.*?)(?:\s*=\s*(\S))?\s*$/);
+        const nome = (m ? m[1] : r).trim(); if (!nome) return null;
+        const p = { ...(prima[nome] || {}), nome };
+        if (m && m[2]) p.tasto = m[2]; else if (!prima[nome]) delete p.tasto;
+        return p;
+      }).filter(Boolean);
+      fin = normalizza(fin); salvaFinestra();
+    };
+    q('.lista').onchange = disegnaEditor;   // all'uscita dal riquadro mostra i tasti assegnati
+    q('.del').onclick = () => {
+      if (fin.categorie.length === 1) return alert('Serve almeno una categoria.');
+      if (!confirm('Eliminare la categoria "' + c.nome + '"? I tag già fatti restano.')) return;
+      fin.categorie.splice(ci, 1); salvaFinestra(); disegnaEditor();
+    };
+    $('editors').appendChild(ed);
+  });
+}
+$('nuovaCat').onclick = () => {
+  const i = fin.categorie.length;
+  fin.categorie.push({ nome: 'Categoria ' + (i + 1), colore: COLORI[i % COLORI.length], secondiPrima: 5, secondiDopo: 5, pulsanti: [] });
+  salvaFinestra(); disegnaEditor();
+};
+$('espFin').onclick = () => download(prog.nome.replace(/[^\w\- ]/g, '_') + '_finestra.json',
+  JSON.stringify({ ...fin, nome: prog.nome }, null, 2), 'application/json');
+$('impFin').onclick = () => $('fileFin').click();
+$('fileFin').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  let nuova;
+  try { nuova = normalizza(JSON.parse(await f.text())); }
+  catch(err) { return alert('File della finestra non valido (' + (err.message || 'formato non riconosciuto') + ').'); }
+  const n = nuova.categorie.reduce((a, c) => a + c.pulsanti.length, 0);
+  if (!confirm('Sostituire la finestra del progetto "' + prog.nome + '" con ' + nuova.categorie.length + ' categorie e ' + n + ' pulsanti? I tag già fatti restano.')) return;
+  fin = nuova; salvaFinestra(); disegnaEditor();
+};
 
 function apriPartita(p, f){
   prog = p; fileName = f.nome;
@@ -408,11 +519,8 @@ function apriPartita(p, f){
   fileId = f.fileId;
   $('barTitolo').textContent = p.nome;
   $('title').textContent = f.nome;
-  CATS.forEach(c => {
-    names[c.id] = load('tb_nomi_' + p.id + '_' + c.id, c.def);
-    $('ta_' + c.id).value = names[c.id].join('\n');
-  });
-  drawButtons();
+  fin = finestraDi(p.id);
+  disegnaPulsanti(); disegnaEditor();
   tags = load('tb_tag_' + p.id + '_' + fileId, []);
   drawList();
   mostra('work');
@@ -440,13 +548,13 @@ function parseT(s){
   return p.reduce((a, v) => a * 60 + v, 0);
 }
 function save(){ store('tb_tag_' + prog.id + '_' + fileId, tags); }
-function colore(nome){ const c = CATS.find(c => c.nome === nome); return c ? c.colore : '#555'; }
-function addTag(c, n){
+function colore(nome){ const c = fin && fin.categorie.find(c => c.nome === nome); return c ? c.colore : '#555'; }
+function addTag(c, b){
   if (!fileId) return;
   const t = video.currentTime;
-  const p = Math.max(0, +$('prima').value || 0), d = Math.max(0, +$('dopo').value || 0);
+  const p = b.secondiPrima ?? c.secondiPrima, d = b.secondiDopo ?? c.secondiDopo;
   tags.push({ inizio: r1(Math.max(0, t - p)), fine: r1(Math.min(video.duration || Infinity, t + d)),
-    momento: r1(t), categoria: c.nome, tag: n, nota: '' });
+    momento: r1(t), categoria: c.nome, tag: b.nome, nota: '' });
   tags.sort((a, b) => a.inizio - b.inizio); save(); drawList();
 }
 function drawList(){
@@ -480,9 +588,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { e.preventDefault(); video.currentTime -= e.shiftKey ? 1 : 5; return; }
   const k = e.key.toLowerCase();
   if (k.length !== 1) return;
-  for (const c of CATS) {
-    const i = c.tasti.indexOf(k);
-    if (i >= 0 && names[c.id][i]) { e.preventDefault(); addTag(c, names[c.id][i]); return; }
+  for (const c of fin.categorie) {
+    const b = c.pulsanti.find(p => p.tasto === k);
+    if (b) { e.preventDefault(); addTag(c, b); return; }
   }
 });
 

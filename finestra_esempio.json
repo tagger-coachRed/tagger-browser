@@ -1,0 +1,17 @@
+{
+  "formato": "tagger-finestra",
+  "versione": 1,
+  "nome": "Pordenone",
+  "categorie": [
+    { "nome": "Attacco", "colore": "#e07b00", "secondiPrima": 8, "secondiDopo": 4,
+      "pulsanti": [
+        { "nome": "Pick and roll", "tasto": "1" },
+        { "nome": "Tiro da 3", "tasto": "2", "secondiPrima": 4, "secondiDopo": 2 },
+        { "nome": "Contropiede" }
+      ] },
+    { "nome": "Difesa", "colore": "#2d9c5a", "secondiPrima": 6, "secondiDopo": 3,
+      "pulsanti": [ { "nome": "Zona 2-3", "tasto": "q" }, { "nome": "Uomo" } ] },
+    { "nome": "Giocatori", "colore": "#7b4fd6", "secondiPrima": 0, "secondiDopo": 0,
+      "pulsanti": [ { "nome": "#7 Rossi", "tasto": "a" }, { "nome": "#11 Bianchi" } ] }
+  ]
+}
