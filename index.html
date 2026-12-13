@@ -70,11 +70,16 @@ textarea{width:100%;height:90px;background:var(--pan2);color:var(--tx)}
 .ed{border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:10px}
 .ed .riga{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .ed .riga input[type=text]{flex:1;min-width:120px;padding:4px}
+.ed select{padding:3px;background:var(--pan2);color:var(--tx);border:1px solid #444}
 .ed input[type=number]{width:52px;padding:3px;background:var(--pan2);color:var(--tx);border:1px solid #444}
 .ed input[type=color]{width:34px;height:28px;padding:0;border:0;background:none}
 .ed button{padding:3px 8px}
 .ed textarea{height:110px}
 .cat .sec2{font-weight:normal;font-size:.8em;color:var(--mut)}
+.cat.descr button{background:transparent!important;border:2px solid var(--cd);color:var(--tx);padding:5px 11px}
+.row.sel{background:#1d2a3d;outline:1px solid var(--blu)}
+.row .dsc{margin-left:6px;font-size:.8em;color:#ffd27a}
+.row .dsc::before{content:'· '}
 aside h4{margin:12px 0 4px}
 aside .az{display:flex;gap:6px;flex-wrap:wrap}
 #status{font-size:.9em;color:var(--mut)}
@@ -145,7 +150,7 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
       <button id="nuovaCat" class="sec">+ Categoria</button>
       <input type="file" id="fileFin" accept=".json" class="hidden">
     </div>
-    <p class="help">La finestra vale per tutto il progetto. Un pulsante per riga; per scegliere il tasto scrivi <code>Nome = tasto</code> (es. <code>Tiro = 2</code>). I secondi prima e dopo valgono per tutta la categoria.</p>
+    <p class="help">La finestra vale per tutto il progetto. Un pulsante per riga; per scegliere il tasto scrivi <code>Nome = tasto</code> (es. <code>Tiro = 2</code>). I secondi prima e dopo valgono per tutta la categoria. Le categorie "Descrittore" non creano una clip: aggiungono una descrizione alla clip selezionata (l'ultima creata o quella cliccata nella lista); ripremendo il descrittore lo togli.</p>
     <div id="editors"></div>
   </aside>
 </main>
@@ -175,7 +180,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 let token = null, scadenza = 0, tokenClient = null;
 let progetti = load('tb_progetti', []);           // [{id, nome, partite:[{fileId, nome}]}]
-let prog = null, fileId = null, fileName = '', tags = [], fin = null;
+let prog = null, fileId = null, fileName = '', tags = [], fin = null, sel = null;   // sel = clip a cui vanno i descrittori
 
 /* ---------- Service worker: fa passare lo streaming da Drive aggiungendo il token ---------- */
 if ('serviceWorker' in navigator) {
@@ -397,6 +402,7 @@ function normalizza(f){
     const pul = c.pulsanti || c.buttons || c.tags || [];
     const cat = {
       nome: String(c.nome || c.name || ('Categoria ' + (ci + 1))).trim(),
+      tipo: /descr/i.test(String(c.tipo || c.type || '')) ? 'descrittore' : 'tag',
       colore: /^#[0-9a-f]{6}$/i.test(c.colore || c.color || '') ? (c.colore || c.color) : COLORI[ci % COLORI.length],
       secondiPrima: num(c.secondiPrima ?? c.prima ?? c.pre, 5),
       secondiDopo: num(c.secondiDopo ?? c.dopo ?? c.post, 5),
@@ -442,18 +448,21 @@ function salvaFinestra(){
 function disegnaPulsanti(){
   $('cats').innerHTML = '';
   fin.categorie.forEach(c => {
-    const box = document.createElement('div'); box.className = 'cat';
+    const descr = c.tipo === 'descrittore';
+    const box = document.createElement('div'); box.className = 'cat' + (descr ? ' descr' : '');
+    box.style.setProperty('--cd', c.colore);
     box.innerHTML = `<h4></h4><div class="btns"></div>`;
     const h = box.querySelector('h4'); h.style.color = c.colore;
     h.textContent = c.nome + ' ';
-    h.insertAdjacentHTML('beforeend', `<span class="sec2">−${c.secondiPrima}s / +${c.secondiDopo}s</span>`);
+    h.insertAdjacentHTML('beforeend', descr ? '<span class="sec2">descrittore · si aggiunge alla clip selezionata</span>'
+      : `<span class="sec2">−${c.secondiPrima}s / +${c.secondiDopo}s</span>`);
     c.pulsanti.forEach(p => {
       const b = document.createElement('button');
       b.style.background = c.colore;
       b.textContent = (p.tasto ? p.tasto.toUpperCase() + ' · ' : '') + p.nome;
       if (p.secondiPrima !== undefined || p.secondiDopo !== undefined)
         b.title = '−' + (p.secondiPrima ?? c.secondiPrima) + 's / +' + (p.secondiDopo ?? c.secondiDopo) + 's';
-      b.onclick = () => { addTag(c, p); b.blur(); };
+      b.onclick = () => { premi(c, p); b.blur(); };
       box.querySelector('.btns').appendChild(b);
     });
     $('cats').appendChild(box);
@@ -465,9 +474,13 @@ function disegnaEditor(){
     const ed = document.createElement('div'); ed.className = 'ed';
     ed.innerHTML = `<div class="riga"><input type="color" class="col"><input type="text" class="nome">
         <button class="del">✕</button></div>
-      <div class="riga">secondi prima <input type="number" class="pre" min="0" step="1"> dopo <input type="number" class="post" min="0" step="1"></div>
+      <div class="riga"><select class="tipo"><option value="tag">Crea clip</option><option value="descrittore">Descrittore</option></select>
+        <span class="durate">secondi prima <input type="number" class="pre" min="0" step="1"> dopo <input type="number" class="post" min="0" step="1"></span></div>
       <textarea class="lista"></textarea>`;
     const q = s => ed.querySelector(s);
+    q('.tipo').value = c.tipo;
+    q('.durate').classList.toggle('hidden', c.tipo === 'descrittore');
+    q('.tipo').onchange = () => { c.tipo = q('.tipo').value; salvaFinestra(); disegnaEditor(); };
     q('.col').value = c.colore; q('.nome').value = c.nome;
     q('.pre').value = c.secondiPrima; q('.post').value = c.secondiDopo;
     q('.lista').value = c.pulsanti.map(p => p.nome + (p.tasto ? ' = ' + p.tasto : '')).join('\n');
@@ -519,7 +532,7 @@ function apriPartita(p, f){
   fileId = f.fileId;
   $('barTitolo').textContent = p.nome;
   $('title').textContent = f.nome;
-  fin = finestraDi(p.id);
+  fin = finestraDi(p.id); sel = null;
   disegnaPulsanti(); disegnaEditor();
   tags = load('tb_tag_' + p.id + '_' + fileId, []);
   drawList();
@@ -553,19 +566,37 @@ function addTag(c, b){
   if (!fileId) return;
   const t = video.currentTime;
   const p = b.secondiPrima ?? c.secondiPrima, d = b.secondiDopo ?? c.secondiDopo;
-  tags.push({ inizio: r1(Math.max(0, t - p)), fine: r1(Math.min(video.duration || Infinity, t + d)),
-    momento: r1(t), categoria: c.nome, tag: b.nome, nota: '' });
+  sel = { inizio: r1(Math.max(0, t - p)), fine: r1(Math.min(video.duration || Infinity, t + d)),
+    momento: r1(t), categoria: c.nome, tag: b.nome, descrittori: [], nota: '' };
+  tags.push(sel);
   tags.sort((a, b) => a.inizio - b.inizio); save(); drawList();
 }
+// Descrittore: aggiunge (o toglie, se c'è già) una descrizione alla clip selezionata
+function addDescrittore(c, b){
+  if (!fileId) return;
+  if (!sel || !tags.includes(sel)) { $('status').textContent = 'Prima crea o seleziona una clip, poi premi il descrittore'; return; }
+  sel.descrittori = sel.descrittori || [];
+  const i = sel.descrittori.findIndex(d => d.categoria === c.nome && d.descrittore === b.nome);
+  if (i >= 0) sel.descrittori.splice(i, 1); else sel.descrittori.push({ categoria: c.nome, descrittore: b.nome });
+  $('status').textContent = '';
+  save(); drawList();
+}
+function premi(c, b){ c.tipo === 'descrittore' ? addDescrittore(c, b) : addTag(c, b); }
+const testoDescr = t => (t.descrittori || []).map(d => d.descrittore).join(', ');
+const testoDescrCompleto = t => (t.descrittori || []).map(d => d.categoria + ': ' + d.descrittore).join(' | ');
 function drawList(){
   $('list').innerHTML = '';
   tags.forEach((t, i) => {
-    const r = document.createElement('div'); r.className = 'row';
+    const r = document.createElement('div'); r.className = 'row' + (t === sel ? ' sel' : '');
     r.innerHTML = '<span class="t"></span><span class="c"></span><span class="l"></span><button class="len" title="Cambia inizio e fine">⏱</button><button class="del">✕</button>';
     r.querySelector('.t').textContent = fmt(t.inizio) + '–' + fmt(t.fine);
     const c = r.querySelector('.c'); c.textContent = t.categoria || '—'; c.style.background = colore(t.categoria);
-    r.querySelector('.l').textContent = t.tag + (t.nota ? ' — ' + t.nota : '');
-    r.onclick = () => { video.currentTime = t.inizio; };
+    const l = r.querySelector('.l'); l.textContent = t.tag;
+    if (t.descrittori && t.descrittori.length) {
+      const d = document.createElement('span'); d.className = 'dsc'; d.textContent = testoDescr(t); l.appendChild(d);
+    }
+    if (t.nota) l.appendChild(document.createTextNode(' — ' + t.nota));
+    r.onclick = () => { sel = t; video.currentTime = t.inizio; drawList(); };
     r.ondblclick = () => { const n = prompt('Nota', t.nota); if (n !== null) { t.nota = n; save(); drawList(); } };
     r.querySelector('.len').onclick = e => {
       e.stopPropagation();
@@ -575,7 +606,7 @@ function drawList(){
       if (a === null || b === null || b < a) return alert('Formato non valido: scrivi inizio - fine, es. 00:12:03 - 00:12:15');
       t.inizio = a; t.fine = b; tags.sort((x, y) => x.inizio - y.inizio); save(); drawList();
     };
-    r.querySelector('.del').onclick = e => { e.stopPropagation(); tags.splice(i, 1); save(); drawList(); };
+    r.querySelector('.del').onclick = e => { e.stopPropagation(); if (sel === t) sel = null; tags.splice(i, 1); save(); drawList(); };
     $('list').appendChild(r);
   });
 }
@@ -590,7 +621,7 @@ document.addEventListener('keydown', e => {
   if (k.length !== 1) return;
   for (const c of fin.categorie) {
     const b = c.pulsanti.find(p => p.tasto === k);
-    if (b) { e.preventDefault(); addTag(c, b); return; }
+    if (b) { e.preventDefault(); premi(c, b); return; }
   }
 });
 
@@ -602,9 +633,9 @@ function download(name, text, type){
 const base = () => (prog.nome + ' - ' + (fileName || 'partita')).replace(/\.[^.]+$/, '').replace(/[^\w\- ]/g, '_');
 $('csv').onclick = () => {
   const q = s => '"' + String(s).replace(/"/g, '""') + '"';
-  const lines = ['inizio_sec;fine_sec;durata_sec;inizio;fine;categoria;tag;nota;partita',
+  const lines = ['inizio_sec;fine_sec;durata_sec;inizio;fine;categoria;tag;descrittori;nota;partita',
     ...tags.map(t => [t.inizio, t.fine, r1(t.fine - t.inizio), fmt(t.inizio), fmt(t.fine),
-      q(t.categoria), q(t.tag), q(t.nota), q(fileName)].join(';'))];
+      q(t.categoria), q(t.tag), q(testoDescrCompleto(t)), q(t.nota), q(fileName)].join(';'))];
   download(base() + '_tag.csv', '﻿' + lines.join('\r\n'), 'text/csv');
 };
 $('json').onclick = () => download(base() + '_tag.json',
