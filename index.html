@@ -2,45 +2,118 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tagger Browser</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}
-header{display:flex;gap:8px;padding:10px;background:#1c1c1c;flex-wrap:wrap;align-items:center}
+:root{--bg:#111;--pan:#1c1c1c;--pan2:#222;--line:#333;--tx:#eee;--mut:#aaa;--blu:#2d6cdf}
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;margin:0;background:var(--bg);color:var(--tx)}
 input,textarea,button{font:inherit}
-input[type=text]{flex:1;min-width:300px;padding:6px}
-button{padding:6px 12px;cursor:pointer;border:0;border-radius:4px;background:#2d6cdf;color:#fff}
+input[type=text]{padding:7px;background:var(--pan2);color:var(--tx);border:1px solid #444;border-radius:4px}
+button{padding:7px 13px;cursor:pointer;border:0;border-radius:4px;background:var(--blu);color:#fff}
 button.sec{background:#444}
+button.del{background:#933}
+.hidden{display:none!important}
+.mut{color:var(--mut)}
+
+/* Accesso */
+#vLogin{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:32px;max-width:420px;width:100%;text-align:center}
+.card h1{margin:0 0 6px}
+.card p{margin:0 0 22px}
+.card button{width:100%;padding:11px;font-size:1.05em}
+#loginErr{color:#f88;margin-top:14px;font-size:.9em}
+
+/* Barra in alto */
+.top{display:flex;gap:10px;padding:10px 14px;background:var(--pan);flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
+.top .grow{flex:1}
+.top b{font-size:1.1em}
+#utente{font-size:.9em}
+
+/* Progetti */
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+.nuovo{display:flex;gap:8px;margin:10px 0 18px;flex-wrap:wrap}
+.nuovo input{flex:1;min-width:200px}
+.proj{background:var(--pan);border:1px solid var(--line);border-radius:8px;margin-bottom:12px}
+.proj .ph{display:flex;gap:8px;align-items:center;padding:12px;cursor:pointer}
+.proj .ph h3{margin:0;flex:1}
+.proj .pb{padding:0 12px 12px;border-top:1px solid var(--line)}
+.part{display:flex;gap:8px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
+.part:last-child{border-bottom:0}
+.part .n{flex:1;cursor:pointer}
+.part .n:hover{text-decoration:underline}
+.add{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.add input{flex:1;min-width:220px}
+.risultati .part .n{color:#8cf}
+
+/* Tagging */
 main{display:grid;grid-template-columns:1fr 380px;gap:10px;padding:10px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
 video{width:100%;background:#000;max-height:65vh}
 .durata{display:flex;gap:14px;align-items:center;margin:8px 0;flex-wrap:wrap}
-.durata input{width:60px;padding:4px;background:#222;color:#eee;border:1px solid #444}
+.durata input{width:60px;padding:4px;background:var(--pan2);color:var(--tx);border:1px solid #444}
 .cat{margin-top:6px}
 .cat h4{margin:6px 0 4px}
 .btns{display:flex;flex-wrap:wrap;gap:6px}
 #list{max-height:40vh;overflow:auto;margin-top:8px}
-.row{display:flex;gap:6px;align-items:center;padding:4px;border-bottom:1px solid #333;cursor:pointer}
-.row:hover{background:#222}
+.row{display:flex;gap:6px;align-items:center;padding:4px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover{background:var(--pan2)}
 .t{font-family:monospace;color:#8cf;white-space:nowrap;font-size:.9em}
 .row .l{flex:1}
 .row .c{font-size:.8em;padding:1px 5px;border-radius:3px;color:#fff}
 .row button{padding:2px 7px}
-.row .del{background:#933}
 .row .len{background:#444}
-#status{font-size:.9em;color:#aaa}
-textarea{width:100%;height:90px;background:#222;color:#eee}
-.help{font-size:.85em;color:#aaa}
+textarea{width:100%;height:90px;background:var(--pan2);color:var(--tx)}
+.help{font-size:.85em;color:var(--mut)}
 aside h4{margin:12px 0 4px}
+aside .az{display:flex;gap:6px;flex-wrap:wrap}
+#status{font-size:.9em;color:var(--mut)}
+#rinnova{background:#b26b00}
 </style>
 </head>
 <body>
-<header>
-  <button id="login">Accedi con Google</button>
-  <input type="text" id="link" placeholder="Incolla qui il link di Drive della partita">
-  <button id="load">Carica partita</button>
-  <span id="status">Non connesso</span>
-</header>
-<main>
+
+<!-- ACCESSO -->
+<div id="vLogin">
+  <div class="card">
+    <h1>Tagger Browser</h1>
+    <p class="mut">Accedi con l'account Google che vede le partite su Drive.</p>
+    <button id="login">Accedi con Google</button>
+    <div id="loginErr"></div>
+  </div>
+</div>
+
+<!-- BARRA (progetti e tagging) -->
+<div class="top hidden" id="bar">
+  <button class="sec hidden" id="indietro">← Progetti</button>
+  <b id="barTitolo">I miei progetti</b>
+  <span class="grow"></span>
+  <span id="status"></span>
+  <button class="hidden" id="rinnova">Rinnova accesso</button>
+  <span id="utente" class="mut"></span>
+  <button class="sec" id="esci">Esci</button>
+</div>
+
+<!-- PROGETTI -->
+<div id="vHome" class="hidden">
+  <div class="wrap">
+    <div class="nuovo">
+      <input type="text" id="nomeProg" placeholder="Nuovo progetto (es. Pordenone)">
+      <button id="creaProg">Crea progetto</button>
+    </div>
+    <div id="progetti"></div>
+    <p class="az" style="margin-top:20px">
+      <button class="sec" id="backup">Scarica backup di tutti i progetti</button>
+      <button class="sec" id="ripristina">Ripristina backup</button>
+      <input type="file" id="fileBackup" accept=".json" class="hidden">
+    </p>
+    <p class="help">I progetti restano salvati in questo browser, su questo computer. Per spostarli su un altro computer usa backup e ripristino.</p>
+  </div>
+</div>
+
+<!-- TAGGING -->
+<main id="vWork" class="hidden">
   <section>
     <video id="video" controls preload="metadata"></video>
     <div class="durata">
@@ -52,14 +125,20 @@ aside h4{margin:12px 0 4px}
     <p class="help">Tasti: Attacco 1-0 · Difesa Q-P · Giocatori A-L · Spazio = play/pausa · ← → = 5 secondi · Shift + ← → = 1 secondo · ⏱ su un tag = cambia inizio e fine · Doppio clic su un tag = nota</p>
   </section>
   <aside>
-    <h3 id="title">Nessuna partita</h3>
-    <button id="csv">Esporta CSV</button>
-    <button id="json" class="sec">Esporta JSON</button>
-    <button id="clear" class="sec">Svuota</button>
+    <h3 id="title"></h3>
+    <div class="az">
+      <button id="csv">Esporta CSV</button>
+      <button id="json" class="sec">Esporta JSON</button>
+      <button id="importa" class="sec">Importa JSON</button>
+      <button id="clear" class="sec">Svuota</button>
+      <input type="file" id="fileJson" accept=".json" class="hidden">
+    </div>
     <div id="list"></div>
+    <p class="help">I nomi dei tag valgono per tutto il progetto: ogni avversario ha i suoi giocatori.</p>
     <div id="editors"></div>
   </aside>
 </main>
+
 <script>
 const CLIENT_ID = '656442493955-mt5eu5c9enuigq2n900746lsupl8thd2.apps.googleusercontent.com';
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
@@ -72,13 +151,19 @@ const CATS = [
     def: ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4', 'Giocatore 5'] }
 ];
 
-let token = null, tokenClient = null, fileId = null, fileName = '', tags = [];
 const $ = id => document.getElementById(id);
 const video = $('video');
 function store(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
 function load(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } }
+function ss(k, v){ try { v === undefined ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+function sl(k){ try { return JSON.parse(sessionStorage.getItem(k)); } catch(e){ return null; } }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-// Service worker: fa passare lo streaming da Drive aggiungendo il token
+let token = null, scadenza = 0, tokenClient = null;
+let progetti = load('tb_progetti', []);           // [{id, nome, partite:[{fileId, nome}]}]
+let prog = null, fileId = null, fileName = '', tags = [], names = {};
+
+/* ---------- Service worker: fa passare lo streaming da Drive aggiungendo il token ---------- */
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
     if (!navigator.serviceWorker.controller && !sessionStorage.getItem('swr')) {
@@ -87,28 +172,209 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// Accesso Google
+/* ---------- Accesso Google ---------- */
 function initClient(){
-  if (tokenClient) return;
+  if (tokenClient) return true;
+  if (!window.google || !google.accounts) { $('loginErr').textContent = 'Caricamento di Google in corso, riprova tra un attimo.'; return false; }
   tokenClient = google.accounts.oauth2.initTokenClient({
     client_id: CLIENT_ID, scope: SCOPE,
     callback: r => {
-      if (r.error) { $('status').textContent = 'Errore accesso: ' + r.error; return; }
-      token = r.access_token; $('status').textContent = 'Connesso';
-      if (fileId) setSource(true);
+      if (r.error) { $('loginErr').textContent = 'Errore accesso: ' + r.error; return; }
+      token = r.access_token; scadenza = Date.now() + (r.expires_in || 3600) * 1000;
+      ss('tb_token', { token, scadenza });
+      entrato(true);
+    },
+    error_callback: e => { $('loginErr').textContent = 'Accesso non completato (' + (e.type || 'errore') + ').'; }
+  });
+  return true;
+}
+$('login').onclick = () => { if (initClient()) tokenClient.requestAccessToken(); };
+$('rinnova').onclick = () => { if (initClient()) tokenClient.requestAccessToken({ prompt: '' }); };
+$('esci').onclick = () => {
+  if (token && window.google) google.accounts.oauth2.revoke(token, () => {});
+  token = null; ss('tb_token'); location.hash = ''; mostra('login');
+};
+
+async function entrato(rinnovo){
+  $('loginErr').textContent = '';
+  aggiornaStato();
+  try {
+    const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user', { headers: { Authorization: 'Bearer ' + token } });
+    if (r.status === 401) { token = null; ss('tb_token'); return mostra('login'); }
+    const u = (await r.json()).user || {};
+    $('utente').textContent = u.emailAddress || u.displayName || '';
+  } catch(e) {}
+  if (rinnovo && fileId) { setSource(true); return; }
+  route();
+}
+function aggiornaStato(){
+  if (!token) return;
+  const min = Math.round((scadenza - Date.now()) / 60000);
+  const scaduto = min <= 0;
+  $('status').textContent = scaduto ? 'Accesso scaduto' : (min <= 10 ? 'Accesso valido ancora ' + min + ' min' : '');
+  $('rinnova').classList.toggle('hidden', min > 10);
+}
+setInterval(aggiornaStato, 30000);
+
+/* ---------- Navigazione ---------- */
+function mostra(v){
+  $('vLogin').classList.toggle('hidden', v !== 'login');
+  $('bar').classList.toggle('hidden', v === 'login');
+  $('vHome').classList.toggle('hidden', v !== 'home');
+  $('vWork').classList.toggle('hidden', v !== 'work');
+  $('indietro').classList.toggle('hidden', v !== 'work');
+  if (v !== 'work') { video.pause(); }
+}
+function route(){
+  if (!token) return mostra('login');
+  const h = new URLSearchParams(location.hash.slice(1));
+  const p = progetti.find(x => x.id === h.get('p'));
+  const f = p && p.partite.find(x => x.fileId === h.get('f'));
+  if (p && f) apriPartita(p, f); else { fileId = null; video.removeAttribute('src'); video.load(); $('barTitolo').textContent = 'I miei progetti'; mostra('home'); disegnaProgetti(); }
+}
+window.addEventListener('hashchange', route);
+$('indietro').onclick = () => { location.hash = ''; };
+
+/* ---------- Progetti ---------- */
+function salvaProgetti(){ store('tb_progetti', progetti); }
+let aperto = load('tb_aperto', null);
+$('creaProg').onclick = () => {
+  const nome = $('nomeProg').value.trim();
+  if (!nome) return $('nomeProg').focus();
+  const p = { id: uid(), nome, partite: [] };
+  // i nomi dei tag partono da quelli dell'ultimo progetto usato
+  CATS.forEach(c => store('tb_nomi_' + p.id + '_' + c.id, load('tb_nomi_ultimi_' + c.id, c.def)));
+  progetti.push(p); salvaProgetti(); aperto = p.id; store('tb_aperto', aperto);
+  $('nomeProg').value = ''; disegnaProgetti();
+};
+$('nomeProg').addEventListener('keydown', e => { if (e.key === 'Enter') $('creaProg').click(); });
+
+function disegnaProgetti(){
+  const box = $('progetti'); box.innerHTML = '';
+  if (!progetti.length) { box.innerHTML = '<p class="mut">Nessun progetto. Creane uno per il prossimo avversario.</p>'; return; }
+  progetti.forEach(p => {
+    const d = document.createElement('div'); d.className = 'proj';
+    const open = aperto === p.id;
+    d.innerHTML = `<div class="ph"><span>${open ? '▾' : '▸'}</span><h3></h3><span class="mut"></span>
+      <button class="sec ren">Rinomina</button><button class="del elimina">Elimina</button></div>`;
+    d.querySelector('h3').textContent = p.nome;
+    d.querySelector('.ph .mut').textContent = p.partite.length + (p.partite.length === 1 ? ' partita' : ' partite');
+    d.querySelector('.ph').onclick = () => { aperto = open ? null : p.id; store('tb_aperto', aperto); disegnaProgetti(); };
+    d.querySelector('.ren').onclick = e => { e.stopPropagation(); const n = prompt('Nuovo nome del progetto', p.nome); if (n && n.trim()) { p.nome = n.trim(); salvaProgetti(); disegnaProgetti(); } };
+    d.querySelector('.elimina').onclick = e => {
+      e.stopPropagation();
+      if (!confirm('Eliminare il progetto "' + p.nome + '" con tutti i suoi tag?')) return;
+      p.partite.forEach(f => { try { localStorage.removeItem('tb_tag_' + p.id + '_' + f.fileId); } catch(e){} });
+      CATS.forEach(c => { try { localStorage.removeItem('tb_nomi_' + p.id + '_' + c.id); } catch(e){} });
+      progetti = progetti.filter(x => x !== p); salvaProgetti(); disegnaProgetti();
+    };
+    if (open) {
+      const b = document.createElement('div'); b.className = 'pb';
+      p.partite.forEach(f => {
+        const r = document.createElement('div'); r.className = 'part';
+        const n = load('tb_tag_' + p.id + '_' + f.fileId, []).length;
+        r.innerHTML = '<span class="n"></span><span class="mut"></span><button class="del">✕</button>';
+        r.querySelector('.n').textContent = '▶ ' + f.nome;
+        r.querySelector('.mut').textContent = n + ' tag';
+        r.querySelector('.n').onclick = () => { location.hash = 'p=' + p.id + '&f=' + f.fileId; };
+        r.querySelector('.del').onclick = () => {
+          if (!confirm('Togliere "' + f.nome + '" dal progetto? I suoi tag verranno cancellati.')) return;
+          try { localStorage.removeItem('tb_tag_' + p.id + '_' + f.fileId); } catch(e){}
+          p.partite = p.partite.filter(x => x !== f); salvaProgetti(); disegnaProgetti();
+        };
+        b.appendChild(r);
+      });
+      if (!p.partite.length) b.insertAdjacentHTML('beforeend', '<p class="mut">Nessuna partita: aggiungine una qui sotto.</p>');
+      const add = document.createElement('div');
+      add.innerHTML = `<div class="add"><input type="text" class="link" placeholder="Incolla il link di Drive della partita"><button class="aggiungi">Aggiungi</button></div>
+        <div class="add"><input type="text" class="cerca" placeholder="…oppure cerca il video su Drive per nome"><button class="sec trova">Cerca</button></div>
+        <div class="risultati"></div>`;
+      b.appendChild(add);
+      const link = add.querySelector('.link'), cerca = add.querySelector('.cerca');
+      add.querySelector('.aggiungi').onclick = () => aggiungiPartita(p, parseId(link.value.trim()));
+      link.addEventListener('keydown', e => { if (e.key === 'Enter') add.querySelector('.aggiungi').click(); });
+      add.querySelector('.trova').onclick = () => cercaDrive(p, cerca.value.trim(), add.querySelector('.risultati'));
+      cerca.addEventListener('keydown', e => { if (e.key === 'Enter') add.querySelector('.trova').click(); });
+      d.appendChild(b);
     }
+    box.appendChild(d);
   });
 }
-$('login').onclick = () => { initClient(); tokenClient.requestAccessToken(); };
+function parseId(s){
+  const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/) || s.match(/^([\w-]{20,})$/);
+  return m ? m[1] : null;
+}
+async function nomeFile(id){
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name&supportsAllDrives=true`,
+    { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).name;
+}
+async function aggiungiPartita(p, id, nome){
+  if (!id) return alert('Link di Drive non riconosciuto.');
+  if (p.partite.some(f => f.fileId === id)) return alert('Questa partita è già nel progetto.');
+  if (!nome) {
+    try { nome = await nomeFile(id); }
+    catch(e) { return alert('Non riesco a leggere il file (errore ' + e.message + '). Controlla che questo account veda la partita su Drive.'); }
+  }
+  p.partite.push({ fileId: id, nome }); salvaProgetti(); disegnaProgetti();
+}
+async function cercaDrive(p, testo, box){
+  box.innerHTML = '<p class="mut">Cerco…</p>';
+  let q = "mimeType contains 'video/' and trashed = false";
+  if (testo) q += " and name contains '" + testo.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+  try {
+    const r = await fetch('https://www.googleapis.com/drive/v3/files?pageSize=25&orderBy=modifiedTime desc'
+      + '&includeItemsFromAllDrives=true&supportsAllDrives=true&fields=files(id,name)&q=' + encodeURIComponent(q),
+      { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) throw new Error(r.status);
+    const files = (await r.json()).files || [];
+    box.innerHTML = files.length ? '' : '<p class="mut">Nessun video trovato.</p>';
+    files.forEach(f => {
+      const r = document.createElement('div'); r.className = 'part';
+      r.innerHTML = '<span class="n"></span><button>Aggiungi</button>';
+      r.querySelector('.n').textContent = f.name;
+      r.querySelector('button').onclick = () => aggiungiPartita(p, f.id, f.name);
+      box.appendChild(r);
+    });
+  } catch(e) { box.innerHTML = '<p class="mut">Ricerca non riuscita (errore ' + e.message + ').</p>'; }
+}
 
-// Lunghezza del tag
+/* Backup e ripristino di tutti i progetti */
+$('backup').onclick = () => {
+  const dati = { versione: 1, progetti: progetti.map(p => ({
+    ...p,
+    nomi: Object.fromEntries(CATS.map(c => [c.id, load('tb_nomi_' + p.id + '_' + c.id, c.def)])),
+    tag: Object.fromEntries(p.partite.map(f => [f.fileId, load('tb_tag_' + p.id + '_' + f.fileId, [])]))
+  })) };
+  download('tagger_backup_' + new Date().toISOString().slice(0, 10) + '.json', JSON.stringify(dati, null, 2), 'application/json');
+};
+$('ripristina').onclick = () => $('fileBackup').click();
+$('fileBackup').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const dati = JSON.parse(await f.text());
+    if (!Array.isArray(dati.progetti)) throw 0;
+    let n = 0;
+    dati.progetti.forEach(p => {
+      const esiste = progetti.find(x => x.id === p.id);
+      if (esiste && !confirm('Il progetto "' + p.nome + '" esiste già. Sovrascriverlo?')) return;
+      Object.entries(p.nomi || {}).forEach(([c, v]) => store('tb_nomi_' + p.id + '_' + c, v));
+      Object.entries(p.tag || {}).forEach(([fid, v]) => store('tb_tag_' + p.id + '_' + fid, v));
+      const pulito = { id: p.id, nome: p.nome, partite: p.partite || [] };
+      if (esiste) Object.assign(esiste, pulito); else progetti.push(pulito);
+      n++;
+    });
+    salvaProgetti(); disegnaProgetti(); alert('Ripristinati ' + n + ' progetti.');
+  } catch(err) { alert('File di backup non valido.'); }
+};
+
+/* ---------- Tagging ---------- */
 $('prima').value = load('prima', 5);
 $('dopo').value = load('dopo', 5);
 $('prima').oninput = () => store('prima', Math.max(0, +$('prima').value || 0));
 $('dopo').oninput = () => store('dopo', Math.max(0, +$('dopo').value || 0));
 
-// Categorie: pulsanti ed elenchi modificabili
-const names = {};
 CATS.forEach(c => {
   const box = document.createElement('div'); box.className = 'cat';
   box.innerHTML = `<h4 style="color:${c.colore}">${c.nome}</h4><div class="btns" id="btn_${c.id}"></div>`;
@@ -116,12 +382,11 @@ CATS.forEach(c => {
   const ed = document.createElement('div');
   ed.innerHTML = `<h4 style="color:${c.colore}">${c.nome} (un tag per riga)</h4><textarea id="ta_${c.id}"></textarea>`;
   $('editors').appendChild(ed);
-  names[c.id] = load('tag_' + c.id, c.def);
-  const ta = $('ta_' + c.id);
-  ta.value = names[c.id].join('\n');
-  ta.addEventListener('input', () => {
-    names[c.id] = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
-    store('tag_' + c.id, names[c.id]); drawButtons();
+  $('ta_' + c.id).addEventListener('input', () => {
+    names[c.id] = $('ta_' + c.id).value.split('\n').map(s => s.trim()).filter(Boolean);
+    store('tb_nomi_' + prog.id + '_' + c.id, names[c.id]);
+    store('tb_nomi_ultimi_' + c.id, names[c.id]);
+    drawButtons();
   });
 });
 function drawButtons(){
@@ -136,41 +401,34 @@ function drawButtons(){
     });
   });
 }
-drawButtons();
 
-// Caricamento partita da Drive
-function parseId(s){
-  const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/) || s.match(/^([\w-]{20,})$/);
-  return m ? m[1] : null;
-}
-$('load').onclick = async () => {
-  if (!token) return alert('Prima premi "Accedi con Google".');
-  const id = parseId($('link').value.trim());
-  if (!id) return alert('Link di Drive non riconosciuto.');
-  try {
-    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=name&supportsAllDrives=true`,
-      { headers: { Authorization: 'Bearer ' + token } });
-    if (!r.ok) throw new Error(r.status);
-    fileName = (await r.json()).name;
-  } catch(e) { return alert('Non riesco a leggere il file (errore ' + e.message + '). Controlla che questo account veda la partita su Drive.'); }
-  fileId = id;
-  $('title').textContent = fileName;
-  // compatibile coi tag salvati con la versione precedente
-  tags = load('tags_' + fileId, []).map(t => t.inizio !== undefined ? t :
-    { inizio: t.secondi, fine: t.secondi, momento: t.secondi, categoria: '', tag: t.tag, nota: t.nota || '' });
+function apriPartita(p, f){
+  prog = p; fileName = f.nome;
+  const cambiata = fileId !== f.fileId;
+  fileId = f.fileId;
+  $('barTitolo').textContent = p.nome;
+  $('title').textContent = f.nome;
+  CATS.forEach(c => {
+    names[c.id] = load('tb_nomi_' + p.id + '_' + c.id, c.def);
+    $('ta_' + c.id).value = names[c.id].join('\n');
+  });
+  drawButtons();
+  tags = load('tb_tag_' + p.id + '_' + fileId, []);
   drawList();
-  setSource(false);
-};
+  mostra('work');
+  if (cambiata) setSource(false);
+}
 function setSource(keepTime){
   const t = video.currentTime, playing = !video.paused;
-  video.src = `/stream/${fileId}?t=${encodeURIComponent(token)}`;
+  video.src = `stream/${fileId}?t=${encodeURIComponent(token)}`;
   if (keepTime) video.addEventListener('loadedmetadata', () => { video.currentTime = t; if (playing) video.play(); }, { once: true });
 }
 video.addEventListener('error', () => {
-  if (fileId) $('status').textContent = 'Errore video: se è passata più di un\'ora, premi di nuovo "Accedi con Google"';
+  if (!fileId) return;
+  $('status').textContent = Date.now() > scadenza ? 'Accesso scaduto: premi "Rinnova accesso"' : 'Errore nel caricare il video';
+  $('rinnova').classList.remove('hidden');
 });
 
-// Tag
 const r1 = x => Math.round(x * 10) / 10;
 function fmt(s){
   s = Math.floor(s);
@@ -181,7 +439,7 @@ function parseT(s){
   if (!p.length || p.some(isNaN)) return null;
   return p.reduce((a, v) => a * 60 + v, 0);
 }
-function save(){ store('tags_' + fileId, tags); }
+function save(){ store('tb_tag_' + prog.id + '_' + fileId, tags); }
 function colore(nome){ const c = CATS.find(c => c.nome === nome); return c ? c.colore : '#555'; }
 function addTag(c, n){
   if (!fileId) return;
@@ -214,8 +472,8 @@ function drawList(){
   });
 }
 
-// Tastiera
 document.addEventListener('keydown', e => {
+  if ($('vWork').classList.contains('hidden')) return;
   if (['INPUT', 'TEXTAREA'].includes(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.code === 'Space') { e.preventDefault(); video.paused ? video.play() : video.pause(); return; }
   if (e.key === 'ArrowRight') { e.preventDefault(); video.currentTime += e.shiftKey ? 1 : 5; return; }
@@ -228,12 +486,12 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// Esportazione
+/* Esportazione e importazione */
 function download(name, text, type){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
 }
-const base = () => (fileName || 'partita').replace(/\.[^.]+$/, '').replace(/[^\w\- ]/g, '_');
+const base = () => (prog.nome + ' - ' + (fileName || 'partita')).replace(/\.[^.]+$/, '').replace(/[^\w\- ]/g, '_');
 $('csv').onclick = () => {
   const q = s => '"' + String(s).replace(/"/g, '""') + '"';
   const lines = ['inizio_sec;fine_sec;durata_sec;inizio;fine;categoria;tag;nota;partita',
@@ -242,8 +500,26 @@ $('csv').onclick = () => {
   download(base() + '_tag.csv', '﻿' + lines.join('\r\n'), 'text/csv');
 };
 $('json').onclick = () => download(base() + '_tag.json',
-  JSON.stringify({ partita: fileName, driveId: fileId, tag: tags }, null, 2), 'application/json');
+  JSON.stringify({ progetto: prog.nome, partita: fileName, driveId: fileId, tag: tags }, null, 2), 'application/json');
+$('importa').onclick = () => $('fileJson').click();
+$('fileJson').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    const nuovi = (d.tag || []).map(t => t.inizio !== undefined ? t :
+      { inizio: t.secondi, fine: t.secondi, momento: t.secondi, categoria: '', tag: t.tag, nota: t.nota || '' });
+    if (!nuovi.length) return alert('Nel file non ci sono tag.');
+    if (d.driveId && d.driveId !== fileId && !confirm('Questo file è di un\'altra partita (' + (d.partita || d.driveId) + '). Importare comunque?')) return;
+    tags = tags.concat(nuovi).sort((a, b) => a.inizio - b.inizio); save(); drawList();
+    alert('Importati ' + nuovi.length + ' tag.');
+  } catch(err) { alert('File JSON non valido.'); }
+};
 $('clear').onclick = () => { if (fileId && confirm('Cancellare tutti i tag di questa partita?')) { tags = []; save(); drawList(); } };
+
+/* ---------- Avvio ---------- */
+const salvato = sl('tb_token');
+if (salvato && salvato.scadenza > Date.now() + 60000) { token = salvato.token; scadenza = salvato.scadenza; entrato(false); }
+else mostra('login');
 </script>
 </body>
 </html>
