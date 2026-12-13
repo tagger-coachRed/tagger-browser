@@ -497,7 +497,10 @@ function disegnaEditor(){
         if (m && m[2]) p.tasto = m[2]; else if (!prima[nome]) delete p.tasto;
         return p;
       }).filter(Boolean);
-      fin = normalizza(fin); salvaFinestra();
+      // assegna i tasti mancanti senza sostituire gli oggetti (l'editor continua a modificare gli stessi)
+      const n = normalizza(fin);
+      fin.categorie.forEach((cc, i) => { cc.pulsanti = n.categorie[i].pulsanti; });
+      salvaFinestra();
     };
     q('.lista').onchange = disegnaEditor;   // all'uscita dal riquadro mostra i tasti assegnati
     q('.del').onclick = () => {
