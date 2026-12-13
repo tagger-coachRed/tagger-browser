@@ -163,6 +163,8 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
       <button id="json" class="sec">Esporta JSON</button>
       <button id="importa" class="sec">Importa JSON</button>
       <button id="clear" class="sec">Svuota</button>
+      <button id="locale" class="sec" title="Apri il file della partita salvato su questo dispositivo (utile su iPad)">Video dal dispositivo</button>
+      <input type="file" id="fileVideo" accept="video/*,.mp4,.mov,.m4v" class="hidden">
       <input type="file" id="fileJson" accept=".json" class="hidden">
     </div>
     <div id="list"></div>
@@ -580,6 +582,7 @@ function urlVideo(){
     : `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true&access_token=${encodeURIComponent(token)}`;
 }
 function setSource(keepTime){
+  if (keepTime && metodo === 2) return;          // video aperto dal dispositivo: non serve Drive
   const t = video.currentTime, playing = !video.paused;
   if (!keepTime) metodo = navigator.serviceWorker && navigator.serviceWorker.controller ? 0 : 1;
   video.src = urlVideo();
@@ -588,6 +591,7 @@ function setSource(keepTime){
 video.addEventListener('error', () => {
   if (!fileId) return;
   if (metodo === 0 && Date.now() < scadenza) { metodo = 1; setSource(true); return; }
+  if (metodo === 2) { $('status').textContent = 'Questo file video non si apre su questo dispositivo'; return; }
   $('status').textContent = Date.now() > scadenza ? 'Accesso scaduto: premi "Rinnova accesso"' : 'Errore nel caricare il video (codice ' + (video.error ? video.error.code : '?') + ')';
   $('rinnova').classList.remove('hidden');
 });
@@ -696,6 +700,17 @@ $('fileJson').onchange = async e => {
   } catch(err) { alert('File JSON non valido.'); }
 };
 $('clear').onclick = () => { if (fileId && confirm('Cancellare tutti i tag di questa partita?')) { tags = []; save(); drawList(); } };
+
+/* Video aperto dal dispositivo (iPad: file scaricato da Drive nell'app File). I tag restano della partita aperta. */
+let urlLocale = null;
+$('locale').onclick = () => $('fileVideo').click();
+$('fileVideo').onchange = e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !fileId) return;
+  if (urlLocale) URL.revokeObjectURL(urlLocale);
+  urlLocale = URL.createObjectURL(f);
+  metodo = 2; video.src = urlLocale; e.target.blur();
+  $('status').textContent = ''; $('rinnova').classList.add('hidden');
+};
 
 /* Modalità modifica finestra di tagging */
 function impostaModifica(on){
