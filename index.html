@@ -48,15 +48,38 @@ button.del{background:#933}
 .risultati .part .n{color:#8cf}
 
 /* Tagging */
-main{display:grid;grid-template-columns:1fr 380px;gap:10px;padding:10px}
-@media (max-width:900px){main{grid-template-columns:1fr}}
-video{width:100%;background:#000;max-height:65vh}
+/* Modalità tagging: video grande, clip sotto, colonna pulsanti a destra */
+main{display:grid;gap:10px;padding:10px;height:calc(100vh - 56px);
+  grid-template-columns:1fr 340px;grid-template-rows:1fr 190px;
+  grid-template-areas:"vid puls" "clip puls"}
+main .vid{grid-area:vid;min-height:0;display:flex;align-items:center;justify-content:center;background:#000}
+main .clip{grid-area:clip;min-height:0;display:flex;flex-direction:column}
+main .pulsanti{grid-area:puls;min-height:0;overflow:auto}
+main .modifica{display:none}
+video{width:100%;height:100%;background:#000;object-fit:contain}
+.clipTesta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.clipTesta button{padding:3px 9px;font-size:.85em}
+.clipTesta .grow{flex:1}
+.pulsanti .btns button{flex:1 1 140px;padding:9px 8px;text-align:left}
+/* Modalità modifica finestra: layout con gli editor a destra */
+body.inModifica main{grid-template-columns:1fr 420px;grid-template-rows:auto auto 1fr;height:auto;
+  grid-template-areas:"vid mod" "puls mod" "clip mod"}
+body.inModifica main .vid{max-height:55vh}
+body.inModifica main .modifica{display:block;grid-area:mod;overflow:auto}
+body.inModifica main .pulsanti .btns button{flex:0 0 auto}
+body.inModifica main .clip{min-height:200px}
+@media (max-width:900px){
+  main, body.inModifica main{grid-template-columns:1fr;grid-template-rows:auto;height:auto;
+    grid-template-areas:"vid" "puls" "clip" "mod"}
+  main .vid{max-height:60vh}
+}
+#modifica.attivo{background:#b26b00}
 .durata{display:flex;gap:14px;align-items:center;margin:8px 0;flex-wrap:wrap}
 .durata input{width:60px;padding:4px;background:var(--pan2);color:var(--tx);border:1px solid #444}
 .cat{margin-top:6px}
 .cat h4{margin:6px 0 4px}
 .btns{display:flex;flex-wrap:wrap;gap:6px}
-#list{max-height:40vh;overflow:auto;margin-top:8px}
+#list{flex:1;overflow:auto;margin-top:6px;min-height:0}
 .row{display:flex;gap:6px;align-items:center;padding:4px;border-bottom:1px solid var(--line);cursor:pointer}
 .row:hover{background:var(--pan2)}
 .t{font-family:monospace;color:#8cf;white-space:nowrap;font-size:.9em}
@@ -106,6 +129,7 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
   <span id="status"></span>
   <button class="hidden" id="rinnova">Rinnova accesso</button>
   <span id="utente" class="mut"></span>
+  <button class="sec hidden" id="modifica">Modifica finestra di tagging</button>
   <button class="sec" id="esci">Esci</button>
 </div>
 
@@ -128,14 +152,13 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
 
 <!-- TAGGING -->
 <main id="vWork" class="hidden">
-  <section>
+  <section class="vid">
     <video id="video" controls preload="metadata"></video>
-    <div id="cats"></div>
-    <p class="help">Il tasto è scritto su ogni pulsante · Spazio = play/pausa · ← → = 5 secondi · Shift + ← → = 1 secondo · ⏱ su un tag = cambia inizio e fine · Doppio clic su un tag = nota</p>
   </section>
-  <aside>
-    <h3 id="title"></h3>
-    <div class="az">
+  <section class="clip">
+    <div class="clipTesta">
+      <b id="title"></b>
+      <span class="grow"></span>
       <button id="csv">Esporta CSV</button>
       <button id="json" class="sec">Esporta JSON</button>
       <button id="importa" class="sec">Importa JSON</button>
@@ -143,7 +166,13 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
       <input type="file" id="fileJson" accept=".json" class="hidden">
     </div>
     <div id="list"></div>
-    <h3 style="margin-top:22px">Finestra di tagging</h3>
+  </section>
+  <aside class="pulsanti">
+    <div id="cats"></div>
+    <p class="help">Spazio = play/pausa · ← → = 5 s · Shift + ← → = 1 s · ⏱ = cambia inizio e fine · doppio clic su una clip = nota · clic su una clip = la selezioni per i descrittori</p>
+  </aside>
+  <aside class="modifica">
+    <h3>Finestra di tagging</h3>
     <div class="az">
       <button id="impFin" class="sec">Importa finestra</button>
       <button id="espFin" class="sec">Esporta finestra</button>
@@ -242,6 +271,7 @@ function mostra(v){
   $('vHome').classList.toggle('hidden', v !== 'home');
   $('vWork').classList.toggle('hidden', v !== 'work');
   $('indietro').classList.toggle('hidden', v !== 'work');
+  $('modifica').classList.toggle('hidden', v !== 'work');
   if (v !== 'work') { video.pause(); }
 }
 function route(){
@@ -657,6 +687,16 @@ $('fileJson').onchange = async e => {
   } catch(err) { alert('File JSON non valido.'); }
 };
 $('clear').onclick = () => { if (fileId && confirm('Cancellare tutti i tag di questa partita?')) { tags = []; save(); drawList(); } };
+
+/* Modalità modifica finestra di tagging */
+function impostaModifica(on){
+  document.body.classList.toggle('inModifica', on);
+  $('modifica').classList.toggle('attivo', on);
+  $('modifica').textContent = on ? 'Fine modifica' : 'Modifica finestra di tagging';
+  store('tb_modifica', on);
+}
+$('modifica').onclick = () => { impostaModifica(!document.body.classList.contains('inModifica')); $('modifica').blur(); };
+impostaModifica(load('tb_modifica', false));
 
 /* ---------- Avvio ---------- */
 const salvato = sl('tb_token');
