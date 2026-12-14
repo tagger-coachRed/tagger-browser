@@ -1,0 +1,14 @@
+﻿categoria;tipo;colore;secondi_prima;secondi_dopo;pulsante;tasto;pulsante_secondi_prima;pulsante_secondi_dopo
+Attacco;tag;#e07b00;8;4;Pick and roll;1;;
+Attacco;tag;#e07b00;8;4;Tiro da 3;2;4;2
+Attacco;tag;#e07b00;8;4;Contropiede;3;;
+Difesa;tag;#2d9c5a;6;3;Zona 2-3;q;;
+Difesa;tag;#2d9c5a;6;3;Uomo;w;;
+Giocatori;tag;#7b4fd6;0;0;#7 Rossi;a;;
+Giocatori;tag;#7b4fd6;0;0;#11 Bianchi;s;;
+Esito;descrittore;#c0392b;;;Segnato;z;;
+Esito;descrittore;#c0392b;;;Sbagliato;x;;
+Esito;descrittore;#c0392b;;;Fallo;c;;
+Lato;descrittore;#1f8ab5;;;Destra;4;;
+Lato;descrittore;#1f8ab5;;;Sinistra;5;;
+Lato;descrittore;#1f8ab5;;;Centro;6;;

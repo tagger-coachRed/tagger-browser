@@ -177,9 +177,10 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
     <h3>Finestra di tagging</h3>
     <div class="az">
       <button id="impFin" class="sec">Importa finestra</button>
-      <button id="espFin" class="sec">Esporta finestra</button>
+      <button id="espFin" class="sec">Esporta finestra JSON</button>
+      <button id="espFinCsv" class="sec">Esporta finestra CSV</button>
       <button id="nuovaCat" class="sec">+ Categoria</button>
-      <input type="file" id="fileFin" accept=".json" class="hidden">
+      <input type="file" id="fileFin" accept=".json,.csv,.txt" class="hidden">
     </div>
     <p class="help">La finestra vale per tutto il progetto. Un pulsante per riga; per scegliere il tasto scrivi <code>Nome = tasto</code> (es. <code>Tiro = 2</code>). I secondi prima e dopo valgono per tutta la categoria. Le categorie "Descrittore" non creano una clip: aggiungono una descrizione alla clip selezionata (l'ultima creata o quella cliccata nella lista); ripremendo il descrittore lo togli.</p>
     <div id="editors"></div>
@@ -550,11 +551,65 @@ $('nuovaCat').onclick = () => {
 };
 $('espFin').onclick = () => download(prog.nome.replace(/[^\w\- ]/g, '_') + '_finestra.json',
   JSON.stringify({ ...fin, nome: prog.nome }, null, 2), 'application/json');
+/* Finestra in CSV: una riga per pulsante (separatore ;). Colonne:
+   categoria;tipo;colore;secondi_prima;secondi_dopo;pulsante;tasto;pulsante_secondi_prima;pulsante_secondi_dopo
+   tipo = tag oppure descrittore; le colonne pulsante_secondi_* sono facoltative (vuote = come la categoria). */
+const COLONNE_FIN = ['categoria', 'tipo', 'colore', 'secondi_prima', 'secondi_dopo', 'pulsante', 'tasto', 'pulsante_secondi_prima', 'pulsante_secondi_dopo'];
+$('espFinCsv').onclick = () => {
+  const q = v => { v = v === undefined || v === null ? '' : String(v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const righe = [COLONNE_FIN.join(';')];
+  fin.categorie.forEach(c => {
+    const base = [c.nome, c.tipo, c.colore, c.tipo === 'descrittore' ? '' : c.secondiPrima, c.tipo === 'descrittore' ? '' : c.secondiDopo];
+    if (!c.pulsanti.length) righe.push([...base, '', '', '', ''].map(q).join(';'));
+    c.pulsanti.forEach(b => righe.push([...base, b.nome, b.tasto || '', b.secondiPrima ?? '', b.secondiDopo ?? ''].map(q).join(';')));
+  });
+  download(prog.nome.replace(/[^\w\- ]/g, '_') + '_finestra.csv', '\uFEFF' + righe.join('\r\n'), 'text/csv');
+};
+function leggiCsv(testo){
+  const prima = testo.split(/\r?\n/)[0] || '';
+  const sep = (prima.match(/;/g) || []).length >= (prima.match(/,/g) || []).length ? ';' : ',';
+  const righe = []; let riga = [], campo = '', virg = false;
+  for (let i = 0; i < testo.length; i++) {
+    const ch = testo[i];
+    if (virg) { if (ch === '"') { if (testo[i + 1] === '"') { campo += '"'; i++; } else virg = false; } else campo += ch; }
+    else if (ch === '"') virg = true;
+    else if (ch === sep) { riga.push(campo); campo = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && testo[i + 1] === '\n') i++; riga.push(campo); righe.push(riga); riga = []; campo = ''; }
+    else campo += ch;
+  }
+  if (campo !== '' || riga.length) { riga.push(campo); righe.push(riga); }
+  return righe.filter(r => r.some(c => c.trim() !== ''));
+}
+function finestraDaCsv(testo){
+  const righe = leggiCsv(testo);
+  if (righe.length < 2) throw new Error('il CSV non ha righe');
+  const tit = righe[0].map(h => h.trim().toLowerCase().replace(/\s+/g, '_'));
+  const col = n => tit.indexOf(n);
+  if (col('categoria') < 0) throw new Error('manca la colonna "categoria"');
+  const cats = [], perNome = {};
+  righe.slice(1).forEach(r => {
+    const v = n => { const i = col(n); return i < 0 ? '' : (r[i] || '').trim(); };
+    const nome = v('categoria'); if (!nome) return;
+    let c = perNome[nome];
+    if (!c) {
+      c = perNome[nome] = { nome, tipo: v('tipo'), colore: v('colore'), pulsanti: [] };
+      if (v('secondi_prima') !== '') c.secondiPrima = v('secondi_prima');
+      if (v('secondi_dopo') !== '') c.secondiDopo = v('secondi_dopo');
+      cats.push(c);
+    }
+    if (v('pulsante')) c.pulsanti.push({ nome: v('pulsante'), tasto: v('tasto'),
+      secondiPrima: v('pulsante_secondi_prima'), secondiDopo: v('pulsante_secondi_dopo') });
+  });
+  return { categorie: cats };
+}
 $('impFin').onclick = () => $('fileFin').click();
 $('fileFin').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   let nuova;
-  try { nuova = normalizza(JSON.parse(await f.text())); }
+  try {
+    const testo = (await f.text()).replace(/^\uFEFF/, '');
+    nuova = normalizza(/^\s*[\[{]/.test(testo) ? JSON.parse(testo) : finestraDaCsv(testo));
+  }
   catch(err) { return alert('File della finestra non valido (' + (err.message || 'formato non riconosciuto') + ').'); }
   const n = nuova.categorie.reduce((a, c) => a + c.pulsanti.length, 0);
   if (!confirm('Sostituire la finestra del progetto "' + prog.nome + '" con ' + nuova.categorie.length + ' categorie e ' + n + ' pulsanti? I tag già fatti restano.')) return;
