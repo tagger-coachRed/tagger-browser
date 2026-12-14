@@ -160,6 +160,7 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
       <b id="title"></b>
       <span class="grow"></span>
       <button id="csv">Esporta CSV</button>
+      <button id="bvt" title="Tag di questa partita per Basketball Video Tagger (tag,inizio,fine,categoria,descrittore)">Esporta per Video Tagger</button>
       <button id="json" class="sec">Esporta JSON</button>
       <button id="importa" class="sec">Importa JSON</button>
       <button id="clear" class="sec">Svuota</button>
@@ -179,7 +180,6 @@ aside .az{display:flex;gap:6px;flex-wrap:wrap}
       <button id="impFin" class="sec">Importa finestra</button>
       <button id="espFin" class="sec">Esporta finestra JSON</button>
       <button id="espFinCsv" class="sec">Esporta finestra CSV</button>
-      <button id="espFinBvt" class="sec" title="CSV con colonne tag,inizio,fine,categoria,descrittore per Basketball Video Tagger">Esporta per Video Tagger</button>
       <button id="nuovaCat" class="sec">+ Categoria</button>
       <input type="file" id="fileFin" accept=".json,.csv,.txt" class="hidden">
     </div>
@@ -566,15 +566,6 @@ $('espFinCsv').onclick = () => {
   });
   download(prog.nome.replace(/[^\w\- ]/g, '_') + '_finestra.csv', '\uFEFF' + righe.join('\r\n'), 'text/csv');
 };
-/* Formato di Basketball Video Tagger: tag,inizio,fine,categoria,descrittore (separatore virgola).
-   inizio = secondi prima, fine = secondi dopo. I descrittori non sono inclusi finché non confermiamo come li legge. */
-$('espFinBvt').onclick = () => {
-  const q = v => { v = v === undefined || v === null ? '' : String(v); return /[,"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const righe = ['tag,inizio,fine,categoria,descrittore'];
-  fin.categorie.filter(c => c.tipo !== 'descrittore').forEach(c => c.pulsanti.forEach(b =>
-    righe.push([b.nome, b.secondiPrima ?? c.secondiPrima, b.secondiDopo ?? c.secondiDopo, c.nome, ''].map(q).join(','))));
-  download(prog.nome.replace(/[^\w\- ]/g, '_') + '_finestra_videotagger.csv', righe.join('\r\n'), 'text/csv');
-};
 function leggiCsv(testo){
   const prima = testo.split(/\r?\n/)[0] || '';
   const sep = (prima.match(/;/g) || []).length >= (prima.match(/,/g) || []).length ? ';' : ',';
@@ -742,6 +733,19 @@ function download(name, text, type){
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
 }
 const base = () => (prog.nome + ' - ' + (fileName || 'partita')).replace(/\.[^.]+$/, '').replace(/[^\w\- ]/g, '_');
+/* Tag nel formato di Basketball Video Tagger: tag,inizio,fine,categoria,descrittore (virgola, tempi in secondi).
+   Testi al massimo 40 caratteri; più descrittori sulla stessa clip vengono uniti con " / ". */
+$('bvt').onclick = () => {
+  if (!tags.length) return alert('Non ci sono tag da esportare.');
+  const t40 = v => String(v || '').trim().slice(0, 40);
+  const q = v => /[,"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  const righe = ['tag,inizio,fine,categoria,descrittore'];
+  tags.forEach(t => {
+    const ini = r1(t.inizio), fine = Math.max(r1(t.fine), r1(ini + 0.1));   // la fine deve seguire l'inizio
+    righe.push([q(t40(t.tag) || 'Tag'), ini, fine, q(t40(t.categoria)), q(t40(testoDescr(t).replace(/, /g, ' / ')))].join(','));
+  });
+  download(base() + '_videotagger.csv', righe.join('\r\n'), 'text/csv');
+};
 $('csv').onclick = () => {
   const q = s => '"' + String(s).replace(/"/g, '""') + '"';
   const lines = ['inizio_sec;fine_sec;durata_sec;inizio;fine;categoria;tag;descrittori;nota;partita',
